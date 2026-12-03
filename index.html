@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rapportino ore</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#e8641b">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rapportino">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: officina, pratico, asciutto — un foglio ore da compilare in fretta a fine giornata
+   IDEA: il rapportino di lavoro su cartoncino, appeso in quadro come una targhetta
+   PICTURE: la barra della giornata (07–20) con i blocchi delle attività, e il totale grande
+   COLOUR and TYPE: grigio RAL 7035, inchiostro grafite, arancio morsetto; Barlow Condensed + Barlow
+   LAYOUT: una colonna: giorno + totale + barra, modulo, elenco, riepilogo settimana, esporta */
+:root{color-scheme:light dark;
+--bg:light-dark(#d7d8d3,#1d1f21);--card:light-dark(#f4f4f1,#2a2d30);--ink:light-dark(#1f2326,#eceeea);
+--mut:light-dark(#5d6368,#a4aaae);--line:light-dark(#c3c5bf,#3c4044);--acc:#e8641b;--acc2:light-dark(#2f5d7c,#7fb2d4);--err:#c0392b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,14px) 60px}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif;margin:0}
+h1{font-size:34px;line-height:1.05}
+h2{font-size:22px;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:clamp(14px,3vw,22px);margin-top:14px;box-shadow:0 1px 0 rgba(0,0,0,.06)}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.daynav{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.ghost{background:transparent}
+input,select,textarea{min-height:44px;width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:light-dark(#fff,#1f2225)}
+textarea{min-height:72px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mut);margin-bottom:4px}
+.dateIn{width:auto}
+.sum{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-top:14px}
+.big{font-size:clamp(56px,14vw,88px);line-height:.9;color:var(--acc)}
+.big small{font-size:.4em;color:var(--ink);margin-left:4px}
+.sub{color:var(--mut);font-size:15px}
+.bar{position:relative;height:46px;margin-top:16px;border-radius:8px;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/13 - 1px),var(--line) calc(100%/13 - 1px) calc(100%/13));border:1px solid var(--line);overflow:hidden}
+.blk{position:absolute;top:5px;bottom:5px;border-radius:5px;background:var(--acc2);opacity:.9}
+.blk:nth-child(odd){background:var(--acc)}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:4px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.g2{grid-column:span 2}.g4{grid-column:1/-1}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.g2{grid-column:1/-1}}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hint{font-size:13px;color:var(--mut);margin-top:6px}
+.err{color:var(--err);font-size:14px;min-height:20px;margin-top:6px}
+ul.list{list-style:none;margin:0;padding:0}
+.it{display:grid;grid-template-columns:86px minmax(0,1fr) auto;gap:10px;padding:12px 0;border-top:1px solid var(--line);align-items:start}
+.it:first-child{border-top:0}
+.tm{font-family:"Barlow Condensed",sans-serif;font-size:19px;white-space:nowrap;line-height:1.2}
+.tm span{display:block;font-size:14px;color:var(--mut);font-family:Barlow,sans-serif}
+.co{font-weight:600}.ds{white-space:pre-wrap;overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;background:var(--bg);color:var(--mut);margin-left:6px}
+.h{font-family:"Barlow Condensed",sans-serif;font-size:22px;white-space:nowrap;text-align:right}
+.acts{display:flex;gap:4px;justify-content:flex-end;margin-top:4px}
+.acts button{min-height:36px;min-width:44px;padding:0 8px;font-size:14px}
+.empty{color:var(--mut);padding:14px 0}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;height:150px}
+.wd{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;cursor:pointer;border:0;background:none;padding:0;min-height:0}
+.wd i{display:block;width:70%;background:var(--acc2);border-radius:4px 4px 0 0;min-height:2px}
+.wd.on i{background:var(--acc)}
+.wd b{font-size:13px;font-weight:600;white-space:nowrap}.wd em{font-style:normal;font-size:13px;color:var(--mut)}
+.tot{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:15px}
+.tot div{white-space:nowrap}
+.status{font-size:13px;color:var(--mut)}
+.dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+.dlg.on{display:flex}.dlg .card{max-width:420px;width:100%}
+@media(max-width:600px){.it{grid-template-columns:62px minmax(0,1fr)}.it>div:last-child{grid-column:2;display:flex;align-items:center;justify-content:space-between;gap:8px}.it .acts{margin-top:0}.h{text-align:left}}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;color:var(--ink);font-size:16px;cursor:pointer}
+.chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc);flex:none}
+.pos{font-size:14px;color:var(--acc2);margin-top:2px;display:inline-block}
+.btnlike{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer;color:var(--ink);font-size:16px;margin:0}
+.btnlike:focus-within{outline:3px solid var(--acc)}
+pre{white-space:pre-wrap;background:var(--bg);padding:10px;border-radius:8px;font-size:14px;max-height:240px;overflow:auto}
+@media(prefers-reduced-motion:no-preference){.blk{transition:left .3s,width .3s}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div><h1>Rapportino ore</h1><div class="status" id="st">Dati salvati su questo dispositivo</div></div>
+    <div class="daynav">
+      <button class="ghost" id="prev" aria-label="Giorno precedente">‹</button>
+      <input type="date" id="day" class="dateIn" aria-label="Giorno">
+      <button class="ghost" id="next" aria-label="Giorno successivo">›</button>
+      <button id="today">Oggi</button>
+    </div>
+  </div>
+
+  <section class="card" id="inst" hidden>
+    <div class="top"><div><b>Installa l'app</b><div class="sub" id="instTxt">Aggiungila alla schermata Home: si apre come un'app e funziona anche senza rete.</div></div>
+    <div class="row" style="margin-top:0"><button class="pri" id="instBtn" hidden>Installa</button><button class="ghost" id="instNo">Non ora</button></div></div>
+  </section>
+
+  <section class="card" id="nameCard">
+    <label for="nm">Il tuo nome (compare nei riepiloghi che invii)</label>
+    <input id="nm" placeholder="Nome e cognome">
+    <label class="chk"><input type="checkbox" id="geo"> <span>Registra la posizione quando salvo un'attività</span></label>
+    <div class="hint" id="geoInfo">La posizione viene presa solo nel momento in cui premi Aggiungi, mai in sottofondo, e finisce nel riepilogo che invii.</div>
+  </section>
+
+  <section class="card">
+    <div class="sub" id="dayLbl"></div>
+    <div class="sum"><div class="big" id="tot">0<small>h</small></div><div class="sub" id="cnt"></div></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+    <div class="ticks"><span>7</span><span>10</span><span>13</span><span>16</span><span>20</span></div>
+  </section>
+
+  <section class="card">
+    <h2 id="fTitle">Nuova attività</h2>
+    <form id="f" class="grid" autocomplete="off">
+      <div class="g2"><label for="co">Cliente / commessa</label><input id="co" list="coList" placeholder="es. Commessa 2611 – Rossi"><datalist id="coList"></datalist></div>
+      <div class="g2"><label for="ca">Tipo</label><select id="ca"><option>Cablaggio</option><option>Montaggio</option><option>Programmazione PLC</option><option>Collaudo</option><option>Assistenza / trasferta</option><option>Progettazione</option><option>Ufficio</option><option>Altro</option></select></div>
+      <div><label for="s">Inizio</label><input id="s" type="time"></div>
+      <div><label for="e">Fine</label><input id="e" type="time"></div>
+      <div><label for="p">Pausa (min)</label><input id="p" type="number" min="0" step="5" value="0" inputmode="numeric"></div>
+      <div><label for="hr">Ore</label><input id="hr" type="text" inputmode="text" placeholder="es. 4:45"></div>
+      <div class="g4"><label for="d">Attività svolta</label><textarea id="d" placeholder="Cosa hai fatto"></textarea></div>
+    </form>
+    <div class="hint">Metti inizio e fine per calcolare le ore, oppure scrivi direttamente le ore.</div>
+    <div class="err" id="er"></div>
+    <div class="row"><button class="pri" id="save">Aggiungi</button><button class="ghost" id="cancel" hidden>Annulla modifica</button></div>
+  </section>
+
+  <section class="card">
+    <div class="top"><h2>Attività del giorno</h2><div class="row" style="margin-top:0"><button id="pdfDay">PDF</button><button id="copyDay">Copia riepilogo</button></div></div>
+    <ul class="list" id="list"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Settimana</h2>
+    <div class="week" id="week"></div>
+    <div class="tot" id="wtot"></div>
+  </section>
+
+  <section class="card">
+    <h2>Esporta</h2>
+    <div class="grid">
+      <div class="g2"><label for="x1">Dal</label><input id="x1" type="date"></div>
+      <div class="g2"><label for="x2">Al</label><input id="x2" type="date"></div>
+    </div>
+    <div class="row"><button class="pri" id="send">Invia al responsabile</button><button id="pdf">PDF da stampare</button><button id="csv">Scarica CSV (Excel)</button><button id="copyRange">Copia testo</button></div>
+    <div class="row" style="margin-top:8px"><button class="ghost" id="pWeek">Questa settimana</button><button class="ghost" id="pMonth">Questo mese</button><button class="ghost" id="pPrev">Mese scorso</button></div>
+    <div class="hint" id="xInfo"></div>
+  </section>
+
+  <section class="card">
+    <h2>Backup</h2>
+    <div class="hint" style="margin-top:0">I dati stanno solo in questo browser. Fai un backup ogni tanto, o prima di cambiare telefono.</div>
+    <div class="row"><button id="bk">Salva backup</button><label class="btnlike"><input type="file" id="rs" accept=".json,application/json" hidden><span>Ripristina backup</span></label></div>
+  </section>
+</div>
+
+<div class="dlg" id="dlg"><div class="card"><h2 id="dT"></h2><div id="dB"></div><div class="row" id="dA"></div></div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const addD=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
+const fmtH=h=>{const m=Math.round((+h||0)*60);return Math.floor(m/60)+':'+pad(m%60)};
+const decH=h=>(Math.round((+h||0)*100)/100).toLocaleString('it-IT',{maximumFractionDigits:2});
+const readH=v=>{v=String(v||'').trim().replace(/\s*h$/i,'');if(!v)return NaN;let m=v.match(/^(\d{1,2})[:.](\d{2})$/);if(m&&v.includes(':'))return +m[1]+(+m[2])/60;return parseFloat(v.replace(',','.'))};
+const mins=t=>{if(!t)return null;const[a,b]=t.split(':').map(Number);return a*60+b};
+const GG=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+const LK='rapportino-ore-v1';
+
+let entries=[];let day=iso(new Date());let editId=null;let db=null,col=null;
+
+function dlg(title,html,btns){$('dT').textContent=title;$('dB').innerHTML=html;$('dA').innerHTML='';
+  btns.forEach(([t,fn,cls])=>{const b=document.createElement('button');b.textContent=t;if(cls)b.className=cls;b.onclick=()=>{$('dlg').classList.remove('on');fn&&fn()};$('dA').appendChild(b)});
+  $('dlg').classList.add('on')}
+
+function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(entries))}catch(e){}}
+function loadLocal(){try{entries=JSON.parse(localStorage.getItem(LK)||'[]')}catch(e){entries=[]}}
+
+async function persist(){saveLocal()}
+const NK='rapportino-nome';
+try{$('nm').value=localStorage.getItem(NK)||''}catch(e){}
+$('nm').addEventListener('input',()=>{try{localStorage.setItem(NK,$('nm').value.trim())}catch(e){}});
+const who=()=>$('nm').value.trim();
+const GK='rapportino-geo';
+try{$('geo').checked=localStorage.getItem(GK)==='1'}catch(e){}
+$('geo').addEventListener('change',()=>{try{localStorage.setItem(GK,$('geo').checked?'1':'0')}catch(e){}
+  if($('geo').checked&&!('geolocation' in navigator)){$('geoInfo').textContent='Questo browser non può leggere la posizione.'}});
+const mapUrl=e=>'https://www.google.com/maps?q='+e.lat+','+e.lon;
+function getPos(){return new Promise(res=>{
+  if(!$('geo').checked||!('geolocation' in navigator))return res(null);
+  navigator.geolocation.getCurrentPosition(p=>res({lat:+p.coords.latitude.toFixed(6),lon:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy)}),
+    err=>{$('geoInfo').textContent=err.code===1?'Permesso posizione negato: attività salvata senza posizione. Puoi riattivarlo dalle impostazioni del browser.':(location.protocol!=='https:'?'Posizione non disponibile: la pagina va aperta da un indirizzo https.':'Posizione non trovata: attività salvata senza posizione.');res(null)},
+    {enableHighAccuracy:true,timeout:12000,maximumAge:60000})})}
+const slug=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-zA-Z0-9]+/g,'_').replace(/^_|_$/g,'')||'utente';
+function saveFile(name,data,type){const b=new Blob([data],{type});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+
+function dayEntries(d){return entries.filter(e=>e.date===d).sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'))}
+const sumH=a=>a.reduce((t,e)=>t+(+e.hours||0),0);
+
+function render(){
+  $('day').value=day;
+  const d=parse(day);
+  $('dayLbl').textContent=d.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const de=dayEntries(day),t=sumH(de);
+  $('tot').innerHTML=esc(fmtH(t))+'<small>h</small>';
+  $('cnt').textContent=de.length?(de.length+(de.length===1?' attività':' attività')+(t>8?' · '+fmtH(t-8)+' h oltre le 8':'')):'Nessuna attività registrata';
+  const S=7*60,E=20*60;
+  $('bar').innerHTML=de.filter(e=>e.start&&e.end).map(e=>{const a=Math.max(S,mins(e.start)),b=Math.min(E,mins(e.end));if(b<=a)return'';
+    return `<div class="blk" style="left:${(a-S)/(E-S)*100}%;width:${(b-a)/(E-S)*100}%"></div>`}).join('');
+  $('list').innerHTML=de.length?de.map(e=>`<li class="it">
+    <div class="tm">${e.start?esc(e.start)+'<span>'+esc(e.end||'')+'</span>':'—'}</div>
+    <div><div><span class="co">${esc(e.client||'Senza commessa')}</span><span class="tag">${esc(e.cat)}</span></div><div class="ds">${esc(e.desc)}</div>${e.lat!=null?`<a class="pos" href="${esc(mapUrl(e))}" target="_blank" rel="noopener">Posizione (±${esc(e.acc)} m)</a>`:''}</div>
+    <div><div class="h">${esc(fmtH(e.hours))} h</div><div class="acts"><button data-ed="${esc(e.id)}" aria-label="Modifica">Modifica</button><button data-del="${esc(e.id)}" aria-label="Elimina">✕</button></div></div>
+  </li>`).join(''):'<li class="empty">Ancora niente per questo giorno. Aggiungi la prima attività qui sopra.</li>';
+  // settimana (lun-dom)
+  const wd=(d.getDay()+6)%7,mon=addD(day,-wd);const days=[...Array(7)].map((_,i)=>addD(mon,i));
+  const hs=days.map(x=>sumH(dayEntries(x)));const mx=Math.max(8,...hs);
+  $('week').innerHTML=days.map((x,i)=>`<button class="wd${x===day?' on':''}" data-day="${x}" aria-label="${x}"><em>${hs[i]?esc(fmtH(hs[i])):''}</em><i style="height:${hs[i]/mx*100}%"></i><b>${GG[parse(x).getDay()]} ${parse(x).getDate()}</b></button>`).join('');
+  const wk=entries.filter(e=>e.date>=days[0]&&e.date<=days[6]);const by={};wk.forEach(e=>{const k=e.client||'Senza commessa';by[k]=(by[k]||0)+(+e.hours||0)});
+  $('wtot').innerHTML=`<div><b>Totale settimana: ${esc(fmtH(sumH(wk)))} h</b></div>`+Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${esc(k)}: ${esc(fmtH(v))} h</div>`).join('');
+  const cl=[...new Set(entries.map(e=>e.client).filter(Boolean))].sort();
+  $('coList').innerHTML=cl.map(c=>`<option value="${esc(c)}">`).join('');
+  xInfo();
+}
+
+function autoH(){const s=mins($('s').value),e=mins($('e').value);if(s==null||e==null)return null;let m=e-s;if(m<0)m+=1440;m-=(+$('p').value||0);return Math.max(0,m/60)}
+['s','e','p'].forEach(i=>$(i).addEventListener('input',()=>{const h=autoH();if(h!=null)$('hr').value=fmtH(h)}));
+
+function resetForm(){editId=null;$('d').value='';$('hr').value='';$('p').value=0;$('save').textContent='Aggiungi';$('fTitle').textContent='Nuova attività';$('cancel').hidden=true;$('er').textContent='';
+  const de=dayEntries(day).filter(e=>e.end);$('s').value=de.length?de[de.length-1].end:'';$('e').value=''}
+
+$('save').onclick=async()=>{
+  const desc=$('d').value.trim();let h=readH($('hr').value);if(!isNaN(h)&&/:(\d+)$/.test($('hr').value)&&+$('hr').value.split(':')[1]>59){$('er').textContent='I minuti vanno da 00 a 59.';return}
+  if(isNaN(h)){const a=autoH();if(a!=null)h=a}
+  if(!desc){$('er').textContent='Scrivi cosa hai fatto.';$('d').focus();return}
+  if(isNaN(h)||h<=0){$('er').textContent='Indica le ore, oppure inizio e fine.';return}
+  if(h>24){$('er').textContent='Più di 24 ore in un giorno? Controlla.';return}
+  const old=editId?entries.find(x=>x.id===editId):null;
+  $('save').disabled=true;const was=$('save').textContent;
+  if($('geo').checked)$('save').textContent='Rilevo posizione…';
+  const pos=await getPos();$('save').disabled=false;$('save').textContent=was;
+  const en={id:editId||Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:day,client:$('co').value.trim(),cat:$('ca').value,start:$('s').value,end:$('e').value,pause:+$('p').value||0,hours:h,desc,upd:Date.now()};
+  const P=pos||(old&&old.lat!=null?{lat:old.lat,lon:old.lon,acc:old.acc}:null);
+  if(P)Object.assign(en,P);
+  const i=entries.findIndex(x=>x.id===en.id);if(i>=0)entries[i]=en;else entries.push(en);
+  render();resetForm();await persist(en);
+};
+$('cancel').onclick=resetForm;
+$('f').addEventListener('submit',e=>e.preventDefault());
+
+$('list').addEventListener('click',e=>{
+  const ed=e.target.closest('[data-ed]'),dl=e.target.closest('[data-del]');
+  if(ed){const en=entries.find(x=>x.id===ed.dataset.ed);if(!en)return;editId=en.id;$('co').value=en.client;$('ca').value=en.cat;$('s').value=en.start;$('e').value=en.end;$('p').value=en.pause||0;$('hr').value=fmtH(en.hours);$('d').value=en.desc;
+    $('save').textContent='Salva modifica';$('fTitle').textContent='Modifica attività';$('cancel').hidden=false;$('fTitle').scrollIntoView({behavior:'smooth',block:'start'})}
+  if(dl){const en=entries.find(x=>x.id===dl.dataset.del);if(!en)return;
+    dlg('Eliminare l\'attività?','<p>'+esc(en.client||'Senza commessa')+' – '+esc(fmtH(en.hours))+' h</p>',[['Annulla'],['Elimina',async()=>{entries=entries.filter(x=>x.id!==en.id);render();await persist(en,true)},'pri']])}
+});
+$('week').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b){day=b.dataset.day;resetForm();render()}});
+$('prev').onclick=()=>{day=addD(day,-1);resetForm();render()};
+$('next').onclick=()=>{day=addD(day,1);resetForm();render()};
+$('today').onclick=()=>{day=iso(new Date());resetForm();render()};
+$('day').onchange=()=>{if($('day').value){day=$('day').value;resetForm();render()}};
+
+function txt(from,to){
+  const ds=[...new Set(entries.filter(e=>e.date>=from&&e.date<=to).map(e=>e.date))].sort();let out='',T=0;
+  ds.forEach(x=>{const de=dayEntries(x),t=sumH(de);T+=t;
+    out+=parse(x).toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'})+' – '+fmtH(t)+' h\n';
+    de.forEach(e=>out+='• '+(e.start?e.start+'-'+e.end+' ':'')+(e.client?e.client+' · ':'')+e.cat+' · '+fmtH(e.hours)+' h\n   '+e.desc.replace(/\n/g,' ')+'\n');out+='\n'});
+  if(ds.length>1)out+='TOTALE: '+fmtH(T)+' h\n';return out.trim()}
+async function copy(t){if(!t){dlg('Niente da copiare','<p>Non ci sono attività nel periodo.</p>',[['OK']]);return}
+  try{await navigator.clipboard.writeText(t);dlg('Copiato','<p>Riepilogo copiato: incollalo dove ti serve.</p>',[['OK']])}
+  catch(e){dlg('Copia a mano','<pre>'+esc(t)+'</pre>',[['Chiudi']])}}
+$('copyDay').onclick=()=>copy(txt(day,day));
+$('copyRange').onclick=()=>copy(txt($('x1').value,$('x2').value));
+
+function xInfo(){const a=$('x1').value,b=$('x2').value;const r=entries.filter(e=>e.date>=a&&e.date<=b);$('xInfo').textContent=r.length+' attività, '+fmtH(sumH(r))+' h nel periodo'}
+$('x1').onchange=xInfo;$('x2').onchange=xInfo;
+{const n=new Date();$('x1').value=iso(new Date(n.getFullYear(),n.getMonth(),1));$('x2').value=iso(new Date(n.getFullYear(),n.getMonth()+1,0))}
+
+function buildCsv(){
+  const a=$('x1').value,b=$('x2').value;const r=entries.filter(e=>e.date>=a&&e.date<=b).sort((x,y)=>(x.date+(x.start||'')).localeCompare(y.date+(y.start||'')));
+  if(!r.length){dlg('Niente da esportare','<p>Non ci sono attività nel periodo scelto.</p>',[['OK']]);return null}
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';const n=who();
+  const g=e=>e.lat!=null?[String(e.lat).replace('.',','),String(e.lon).replace('.',','),e.acc,q(mapUrl(e))]:['','','',''];
+  const csv='﻿'+['Nome;Data;Inizio;Fine;Pausa min;Ore (hh:mm);Ore decimali;Cliente/commessa;Tipo;Attività;Latitudine;Longitudine;Precisione m;Mappa'].concat(r.map(e=>[q(n),e.date.split('-').reverse().join('/'),e.start,e.end,e.pause||0,fmtH(e.hours),decH(e.hours),q(e.client),q(e.cat),q(e.desc)].concat(g(e)).join(';'))).concat([';;;;;'+fmtH(sumH(r))+';'+decH(sumH(r))+';"TOTALE";;;;;;']).join('\r\n');
+  return{csv,name:'rapportino_'+slug(n)+'_'+a+'_'+b+'.csv',a,b,n}
+}
+function needName(){if(who())return true;dlg('Manca il nome','<p>Scrivi il tuo nome in alto, così il responsabile sa di chi sono le ore.</p>',[['OK',()=>$('nm').focus()]]);return false}
+$('csv').onclick=()=>{if(!needName())return;const x=buildCsv();if(x)saveFile(x.name,x.csv,'text/csv;charset=utf-8')};
+$('send').onclick=async()=>{
+  if(!needName())return;const x=buildCsv();if(!x)return;
+  const f=new File([x.csv],x.name,{type:'text/csv'});
+  const title='Rapportino ore '+x.n+' dal '+x.a.split('-').reverse().join('/')+' al '+x.b.split('-').reverse().join('/');
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title,text:title});return}}catch(e){if(e&&e.name==='AbortError')return}
+  saveFile(x.name,x.csv,'text/csv;charset=utf-8');
+  dlg('File scaricato','<p>Il CSV è nei download: allegalo a una mail o a un messaggio per il responsabile.</p>',[['OK']]);
+};
+$('bk').onclick=()=>saveFile('backup_rapportino_'+slug(who())+'_'+iso(new Date())+'.json',JSON.stringify({nome:who(),entries},null,1),'application/json');
+$('rs').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());const arr=Array.isArray(j)?j:j.entries;if(!Array.isArray(arr))throw 0;
+    const ok=arr.filter(x=>x&&typeof x.id==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)&&+x.hours>0).map(x=>Object.assign({id:x.id,date:x.date,client:String(x.client||''),cat:String(x.cat||'Altro'),start:String(x.start||''),end:String(x.end||''),pause:+x.pause||0,hours:+x.hours,desc:String(x.desc||''),upd:+x.upd||0},(isFinite(+x.lat)&&isFinite(+x.lon)&&x.lat!=null&&x.lon!=null)?{lat:+x.lat,lon:+x.lon,acc:Math.round(+x.acc||0)}:{}));
+
+    const m=new Map(entries.map(x=>[x.id,x]));ok.forEach(x=>m.set(x.id,x));entries=[...m.values()];saveLocal();
+    if(!who()&&j.nome){$('nm').value=String(j.nome);try{localStorage.setItem(NK,String(j.nome))}catch(_){}}
+    render();dlg('Backup ripristinato','<p>'+ok.length+' attività caricate.</p>',[['OK']])}
+  catch(_){dlg('File non valido','<p>Questo non sembra un backup del rapportino.</p>',[['OK']])}};
+
+loadLocal();resetForm();render();
+
+// --- PDF ---
+const itD=s=>s.split('-').reverse().join('/');
+let libP=null;
+function loadLib(){if(libP)return libP;
+  const one=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>ko(new Error(src));document.head.appendChild(s)});
+  libP=one('jspdf.umd.min.js').then(()=>one('jspdf.autotable.min.js')).catch(e=>{libP=null;throw e});return libP}
+
+function setRange(a,b){$('x1').value=a;$('x2').value=b;xInfo()}
+$('pWeek').onclick=()=>{const t=iso(new Date()),w=(parse(t).getDay()+6)%7;setRange(addD(t,-w),addD(t,6-w))};
+$('pMonth').onclick=()=>{const n=new Date();setRange(iso(new Date(n.getFullYear(),n.getMonth(),1)),iso(new Date(n.getFullYear(),n.getMonth()+1,0)))};
+$('pPrev').onclick=()=>{const n=new Date();setRange(iso(new Date(n.getFullYear(),n.getMonth()-1,1)),iso(new Date(n.getFullYear(),n.getMonth(),0)))};
+
+async function makePdf(a,b){
+  await loadLib();
+  const r=entries.filter(e=>e.date>=a&&e.date<=b);
+  const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});
+  const W=doc.internal.pageSize.getWidth(),M=14,ORG=[232,100,27],INK=[31,35,38],MUT=[93,99,104];
+  const n=who(),T=sumH(r),geo=r.some(e=>e.lat!=null);
+  doc.setFillColor(...ORG);doc.rect(0,0,W,4,'F');
+  doc.setTextColor(...INK);doc.setFont('helvetica','bold');doc.setFontSize(20);doc.text('Rapportino ore',M,18);
+  doc.setFontSize(20);doc.setTextColor(...ORG);doc.text(fmtH(T)+' h',W-M,18,{align:'right'});
+  doc.setFont('helvetica','normal');doc.setFontSize(11);doc.setTextColor(...INK);
+  doc.text('Nome: '+(n||'-'),M,26);
+  doc.text(a===b?'Giorno: '+GG[parse(a).getDay()]+' '+itD(a):'Periodo: dal '+itD(a)+' al '+itD(b),M,32);
+  doc.setTextColor(...MUT);doc.setFontSize(10);
+  const nd=new Set(r.map(e=>e.date)).size;doc.text(r.length+' attività in '+nd+(nd===1?' giorno':' giorni'),W-M,26,{align:'right'});
+  const days=[...new Set(r.map(e=>e.date))].sort();const body=[];
+  days.forEach(d=>{const de=dayEntries(d);
+    de.forEach((e,i)=>{const row=[i?'':GG[parse(d).getDay()]+' '+itD(d).slice(0,5),e.start?e.start+'-'+(e.end||''):'',e.client||'-',e.cat,e.desc,fmtH(e.hours)];
+      if(geo)row.push(e.lat!=null?{content:'mappa',url:mapUrl(e)}:'');body.push(row)});
+    const sub=[{content:'Totale '+GG[parse(d).getDay()]+' '+itD(d).slice(0,5),colSpan:5,styles:{halign:'right',fontStyle:'bold',fillColor:[238,239,235]}},{content:fmtH(sumH(de)),styles:{fontStyle:'bold',fillColor:[238,239,235]}}];
+    if(geo)sub.push({content:'',styles:{fillColor:[238,239,235]}});body.push(sub)});
+  const head=['Data','Orario','Commessa','Tipo','Attività svolta','Ore'];if(geo)head.push('Pos.');
+  const cs={0:{cellWidth:20},1:{cellWidth:22},2:{cellWidth:32},3:{cellWidth:24},5:{cellWidth:13,halign:'right'}};if(geo)cs[6]={cellWidth:14,textColor:[47,93,124]};
+  doc.autoTable({startY:38,head:[head],body,margin:{left:M,right:M,bottom:18},theme:'grid',
+    styles:{font:'helvetica',fontSize:9,cellPadding:1.8,lineColor:[195,197,191],lineWidth:.2,textColor:INK,valign:'top'},
+    headStyles:{fillColor:INK,textColor:255,fontStyle:'bold'},columnStyles:cs,
+    didDrawCell:dt=>{if(dt.section==='body'&&dt.cell.raw&&dt.cell.raw.url)doc.link(dt.cell.x,dt.cell.y,dt.cell.width,dt.cell.height,{url:dt.cell.raw.url})}});
+  // riepilogo per commessa
+  const by={};r.forEach(e=>{const k=e.client||'Senza commessa';by[k]=(by[k]||0)+(+e.hours||0)});
+  let y=doc.lastAutoTable.finalY+8;if(y>240){doc.addPage();y=20}
+  doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...INK);doc.text('Riepilogo per commessa',M,y);
+  doc.autoTable({startY:y+3,head:[['Commessa','Ore']],body:Object.entries(by).sort((p,q)=>q[1]-p[1]).map(([k,v])=>[k,fmtH(v)]).concat([[{content:'TOTALE',styles:{fontStyle:'bold'}},{content:fmtH(T),styles:{fontStyle:'bold'}}]]),
+    margin:{left:M,right:W/2},theme:'grid',styles:{fontSize:9,cellPadding:1.8,lineColor:[195,197,191],lineWidth:.2,textColor:INK},headStyles:{fillColor:INK,textColor:255},columnStyles:{1:{halign:'right',cellWidth:20}}});
+  // firme
+  y=doc.lastAutoTable.finalY+20;if(y>270){doc.addPage();y=30}
+  doc.setDrawColor(...MUT);doc.setLineWidth(.3);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(...MUT);
+  doc.line(M,y,M+70,y);doc.text('Firma dipendente',M,y+5);doc.line(W-M-70,y,W-M,y);doc.text('Firma responsabile',W-M-70,y+5);
+  // piè di pagina
+  const P=doc.getNumberOfPages(),gen='Generato il '+new Date().toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'});
+  for(let i=1;i<=P;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(...MUT);doc.text(gen+(n?' - '+n:''),M,290);doc.text('Pagina '+i+' di '+P,W-M,290,{align:'right'})}
+  return{blob:doc.output('blob'),name:'rapportino_'+slug(n)+'_'+(a===b?a:a+'_'+b)+'.pdf',title:'Rapportino ore '+(n||'')+' '+(a===b?itD(a):itD(a)+' - '+itD(b))}
+}
+
+async function pdfFlow(a,b,btn){
+  if(!needName())return;
+  if(!entries.some(e=>e.date>=a&&e.date<=b)){dlg('Niente da stampare','<p>Non ci sono attività nel periodo scelto.</p>',[['OK']]);return}
+  const lbl=btn.textContent;btn.disabled=true;btn.textContent='Creo il PDF…';let x;
+  try{x=await makePdf(a,b)}catch(e){dlg('PDF non riuscito','<p>Non riesco a caricare il generatore di PDF. Apri l\'app una volta con la rete attiva, poi riprova.</p>',[['OK']]);return}
+  finally{btn.disabled=false;btn.textContent=lbl}
+  const f=new File([x.blob],x.name,{type:'application/pdf'});
+  const canSh=!!(navigator.canShare&&navigator.canShare({files:[f]}));
+  const btns=[];
+  if(canSh)btns.push(['Condividi',async()=>{try{await navigator.share({files:[f],title:x.title})}catch(e){}},'pri']);
+  btns.push(['Apri / stampa',()=>{const u=URL.createObjectURL(x.blob);const w=window.open(u,'_blank');if(!w)saveFile(x.name,x.blob,'application/pdf');setTimeout(()=>URL.revokeObjectURL(u),60000)},canSh?'':'pri']);
+  btns.push(['Scarica',()=>saveFile(x.name,x.blob,'application/pdf')]);btns.push(['Chiudi']);
+  dlg('PDF pronto','<p>'+esc(x.name)+'</p><p class="sub">Per stampare: apri il PDF e usa Stampa del lettore PDF.</p>',btns)}
+$('pdf').onclick=()=>pdfFlow($('x1').value,$('x2').value,$('pdf'));
+$('pdfDay').onclick=()=>pdfFlow(day,day,$('pdfDay'));
+
+// --- App installabile ---
+if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:'){navigator.serviceWorker.register('sw.js').catch(()=>{})}
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let skip=false;try{skip=localStorage.getItem('rapportino-noinst')==='1'}catch(e){}
+let deferred=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(!standalone&&!skip){$('inst').hidden=false;$('instBtn').hidden=false}});
+$('instBtn').onclick=async()=>{if(!deferred)return;deferred.prompt();try{await deferred.userChoice}catch(e){}deferred=null;$('inst').hidden=true};
+$('instNo').onclick=()=>{$('inst').hidden=true;try{localStorage.setItem('rapportino-noinst','1')}catch(e){}};
+window.addEventListener('appinstalled',()=>{$('inst').hidden=true});
+if(!standalone&&!skip&&/iphone|ipad|ipod/i.test(navigator.userAgent)){$('instTxt').textContent='Su iPhone: apri in Safari, tocca il pulsante Condividi e poi "Aggiungi alla schermata Home".';$('inst').hidden=false}
+try{localStorage.setItem('_t','1');localStorage.removeItem('_t')}catch(e){$('st').textContent='Attenzione: questo browser non salva i dati. Usa Chrome o Safari normali (non in incognito).'}
+}
+</script>
+</body>
+</html>
