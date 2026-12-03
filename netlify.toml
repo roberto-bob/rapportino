@@ -1,0 +1,9 @@
+# Nessuna build: la cartella principale è il sito
+[build]
+  publish = "."
+
+# Il service worker non va mai tenuto in cache, così gli aggiornamenti arrivano subito
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
