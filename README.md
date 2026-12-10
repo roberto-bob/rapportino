@@ -14,4 +14,4 @@ App web installabile (PWA) per registrare le attività di lavoro giornaliere con
 
 Pubblicata su Netlify: nessuna build, la cartella principale è il sito.
 
-Deploy automatico: ogni push sul ramo `main` viene pubblicato da Netlify.
+Deploy automatico: ogni push sul ramo `main` viene pubblicato da Netlify (progetto `rapportino-ore`, https://rapportino-ore.netlify.app).
