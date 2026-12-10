@@ -1,6 +1,6 @@
 // Service worker: fa funzionare l'app anche senza rete.
 // Quando pubblichi una versione nuova, cambia il numero qui sotto.
-const VER = 'rapportino-v4';
+const VER = 'rapportino-v5';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon-180.png', './jspdf.umd.min.js', './jspdf.autotable.min.js', './supabase.min.js', './config.js'];
 
 self.addEventListener('install', e => {

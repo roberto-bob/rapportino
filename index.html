@@ -161,7 +161,7 @@ pre{white-space:pre-wrap;background:var(--bg);padding:10px;border-radius:8px;fon
     <h2 id="fTitle">Nuova attività</h2>
     <form id="f" class="grid" autocomplete="off">
       <div class="g2"><label for="co">Cliente / commessa</label><input id="co" list="coList" placeholder="es. Commessa 2611 – Rossi"><datalist id="coList"></datalist></div>
-      <div class="g2"><label for="ca">Tipo</label><select id="ca"><option>Cablaggio</option><option>Montaggio</option><option>Programmazione PLC</option><option>Collaudo</option><option>Assistenza / trasferta</option><option>Progettazione</option><option>Ufficio</option><option>Altro</option></select></div>
+      <div class="g2"><label for="ca">Tipo</label><select id="ca"><option>Cablaggio</option><option>Montaggio</option><option>Programmazione PLC</option><option>Collaudo</option><option>Assistenza / trasferta</option><option>Progettazione</option><option>Ufficio</option><option>Altro</option><optgroup label="Assenze"><option>Ferie</option><option>Permesso</option></optgroup></select></div>
       <div><label for="s">Inizio</label><input id="s" type="time"></div>
       <div><label for="e">Fine</label><input id="e" type="time"></div>
       <div><label for="p">Pausa (min)</label><input id="p" type="number" min="0" step="5" value="0" inputmode="numeric"></div>
@@ -247,6 +247,9 @@ const decH=h=>(Math.round((+h||0)*100)/100).toLocaleString('it-IT',{maximumFract
 const readH=v=>{v=String(v||'').trim().replace(/\s*h$/i,'');if(!v)return NaN;let m=v.match(/^(\d{1,2})[:.](\d{2})$/);if(m&&v.includes(':'))return +m[1]+(+m[2])/60;return parseFloat(v.replace(',','.'))};
 const mins=t=>{if(!t)return null;const[a,b]=t.split(':').map(Number);return a*60+b};
 const GG=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
+const ABS=['Ferie','Permesso'];const isAbs=e=>ABS.includes(e.cat);
+const lbl=e=>e.client||(isAbs(e)?e.cat:'Senza commessa');
+const kind=list=>{const o={lav:0,fer:0,per:0};list.forEach(e=>{const h=+e.hours||0;if(e.cat==='Ferie')o.fer+=h;else if(e.cat==='Permesso')o.per+=h;else o.lav+=h});return o};
 const LK='rapportino-ore-v1';
 
 let entries=[];let day=iso(new Date());let editId=null;
@@ -287,20 +290,20 @@ function render(){
   $('dayLbl').textContent=d.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const de=dayEntries(day),t=sumH(de);
   $('tot').innerHTML=esc(fmtH(t))+'<small>h</small>';
-  $('cnt').textContent=de.length?(de.length+(de.length===1?' attività':' attività')+(t>8?' · '+fmtH(t-8)+' h oltre le 8':'')):'Nessuna attività registrata';
+  const kd=kind(de);$('cnt').textContent=de.length?(de.length+' attività'+(kd.fer?' · ferie '+fmtH(kd.fer)+' h':'')+(kd.per?' · permesso '+fmtH(kd.per)+' h':'')+(t>8?' · '+fmtH(t-8)+' h oltre le 8':'')):'Nessuna attività registrata';
   const S=7*60,E=20*60;
   $('bar').innerHTML=de.filter(e=>e.start&&e.end).map(e=>{const a=Math.max(S,mins(e.start)),b=Math.min(E,mins(e.end));if(b<=a)return'';
     return `<div class="blk" style="left:${(a-S)/(E-S)*100}%;width:${(b-a)/(E-S)*100}%"></div>`}).join('');
   $('list').innerHTML=de.length?de.map(e=>`<li class="it">
     <div class="tm">${e.start?esc(e.start)+'<span>'+esc(e.end||'')+'</span>':'—'}</div>
-    <div><div><span class="co">${esc(e.client||'Senza commessa')}</span><span class="tag">${esc(e.cat)}</span></div><div class="ds">${esc(e.desc)}</div>${e.lat!=null?`<a class="pos" href="${esc(mapUrl(e))}" target="_blank" rel="noopener">Posizione (±${esc(e.acc)} m)</a>`:''}</div>
+    <div><div><span class="co">${esc(lbl(e))}</span>${lbl(e)!==e.cat?`<span class="tag">${esc(e.cat)}</span>`:''}</div><div class="ds">${esc(e.desc)}</div>${e.lat!=null?`<a class="pos" href="${esc(mapUrl(e))}" target="_blank" rel="noopener">Posizione (±${esc(e.acc)} m)</a>`:''}</div>
     <div><div class="h">${esc(fmtH(e.hours))} h</div><div class="acts"><button data-ed="${esc(e.id)}" aria-label="Modifica">Modifica</button><button data-del="${esc(e.id)}" aria-label="Elimina">✕</button></div></div>
   </li>`).join(''):'<li class="empty">Ancora niente per questo giorno. Aggiungi la prima attività qui sopra.</li>';
   // settimana (lun-dom)
   const wd=(d.getDay()+6)%7,mon=addD(day,-wd);const days=[...Array(7)].map((_,i)=>addD(mon,i));
   const hs=days.map(x=>sumH(dayEntries(x)));const mx=Math.max(8,...hs);
   $('week').innerHTML=days.map((x,i)=>`<button class="wd${x===day?' on':''}" data-day="${x}" aria-label="${x}"><em>${hs[i]?esc(fmtH(hs[i])):''}</em><i style="height:${hs[i]/mx*100}%"></i><b>${GG[parse(x).getDay()]} ${parse(x).getDate()}</b></button>`).join('');
-  const wk=entries.filter(e=>e.date>=days[0]&&e.date<=days[6]);const by={};wk.forEach(e=>{const k=e.client||'Senza commessa';by[k]=(by[k]||0)+(+e.hours||0)});
+  const wk=entries.filter(e=>e.date>=days[0]&&e.date<=days[6]);const by={};wk.forEach(e=>{const k=lbl(e);by[k]=(by[k]||0)+(+e.hours||0)});
   $('wtot').innerHTML=`<div><b>Totale settimana: ${esc(fmtH(sumH(wk)))} h</b></div>`+Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${esc(k)}: ${esc(fmtH(v))} h</div>`).join('');
   const cl=[...new Set(entries.map(e=>e.client).filter(Boolean))].sort();
   $('coList').innerHTML=cl.map(c=>`<option value="${esc(c)}">`).join('');
@@ -313,10 +316,15 @@ function autoH(){const s=mins($('s').value),e=mins($('e').value);if(s==null||e==
 function resetForm(){editId=null;$('d').value='';$('hr').value='';$('p').value=0;$('save').textContent='Aggiungi';$('fTitle').textContent='Nuova attività';$('cancel').hidden=true;$('er').textContent='';
   const de=dayEntries(day).filter(e=>e.end);$('s').value=de.length?de[de.length-1].end:'';$('e').value=''}
 
+$('ca').addEventListener('change',()=>{const v=$('ca').value,ab=ABS.includes(v);
+  $('d').placeholder=ab?'Note (facoltative)':'Cosa hai fatto';
+  if(v==='Ferie'&&!$('e').value&&!$('hr').value){$('s').value='';$('hr').value='8:00'}});
 $('save').onclick=async()=>{
   const desc=$('d').value.trim();let h=readH($('hr').value);if(!isNaN(h)&&/:(\d+)$/.test($('hr').value)&&+$('hr').value.split(':')[1]>59){$('er').textContent='I minuti vanno da 00 a 59.';return}
   if(isNaN(h)){const a=autoH();if(a!=null)h=a}
-  if(!desc){$('er').textContent='Scrivi cosa hai fatto.';$('d').focus();return}
+  const ab=ABS.includes($('ca').value);
+  if(isNaN(h)&&$('ca').value==='Ferie'&&!$('e').value)h=8;
+  if(!desc&&!ab){$('er').textContent='Scrivi cosa hai fatto.';$('d').focus();return}
   if(isNaN(h)||h<=0){$('er').textContent='Indica le ore, oppure inizio e fine.';return}
   if(h>24){$('er').textContent='Più di 24 ore in un giorno? Controlla.';return}
   const old=editId?entries.find(x=>x.id===editId):null;
@@ -337,7 +345,7 @@ $('list').addEventListener('click',e=>{
   if(ed){const en=entries.find(x=>x.id===ed.dataset.ed);if(!en)return;editId=en.id;$('co').value=en.client;$('ca').value=en.cat;$('s').value=en.start;$('e').value=en.end;$('p').value=en.pause||0;$('hr').value=fmtH(en.hours);$('d').value=en.desc;
     $('save').textContent='Salva modifica';$('fTitle').textContent='Modifica attività';$('cancel').hidden=false;$('fTitle').scrollIntoView({behavior:'smooth',block:'start'})}
   if(dl){const en=entries.find(x=>x.id===dl.dataset.del);if(!en)return;
-    dlg('Eliminare l\'attività?','<p>'+esc(en.client||'Senza commessa')+' – '+esc(fmtH(en.hours))+' h</p>',[['Annulla'],['Elimina',async()=>{entries=entries.filter(x=>x.id!==en.id);render();await persist(en,true)},'pri']])}
+    dlg('Eliminare l\'attività?','<p>'+esc(lbl(en))+' – '+esc(fmtH(en.hours))+' h</p>',[['Annulla'],['Elimina',async()=>{entries=entries.filter(x=>x.id!==en.id);render();await persist(en,true)},'pri']])}
 });
 $('week').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b){day=b.dataset.day;resetForm();render()}});
 $('prev').onclick=()=>{day=addD(day,-1);resetForm();render()};
@@ -424,7 +432,7 @@ async function makePdf(a,b,groups,fname){
     head('Rapportino ore',fmtH(T)+' h',['Nome: '+(n||'-'),per],r.length+' attività in '+nd+(nd===1?' giorno':' giorni'));
     const days=[...new Set(r.map(e=>e.date))].sort();const body=[];
     days.forEach(d=>{const de=r.filter(e=>e.date===d).sort((x,y)=>(x.start||'99').localeCompare(y.start||'99'));
-      de.forEach((e,i)=>{const row=[i?'':GG[parse(d).getDay()]+' '+itD(d).slice(0,5),e.start?e.start+'-'+(e.end||''):'',e.client||'-',e.cat,e.desc,fmtH(e.hours)];
+      de.forEach((e,i)=>{const row=[i?'':GG[parse(d).getDay()]+' '+itD(d).slice(0,5),e.start?e.start+'-'+(e.end||''):'',lbl(e),e.cat,e.desc,fmtH(e.hours)];
         if(geo)row.push(e.lat!=null?{content:'mappa',url:mapUrl(e)}:'');body.push(row)});
       const sub=[{content:'Totale '+GG[parse(d).getDay()]+' '+itD(d).slice(0,5),colSpan:5,styles:{halign:'right',fontStyle:'bold',fillColor:GRY}},{content:fmtH(sumH(de)),styles:{fontStyle:'bold',fillColor:GRY}}];
       if(geo)sub.push({content:'',styles:{fillColor:GRY}});body.push(sub)});
@@ -433,7 +441,7 @@ async function makePdf(a,b,groups,fname){
     doc.autoTable({startY:38,head:[hd],body,margin:{left:M,right:M,bottom:18},theme:'grid',styles:ST,
       headStyles:{fillColor:INK,textColor:255,fontStyle:'bold'},columnStyles:cs,
       didDrawCell:dt=>{if(dt.section==='body'&&dt.cell.raw&&dt.cell.raw.url)doc.link(dt.cell.x,dt.cell.y,dt.cell.width,dt.cell.height,{url:dt.cell.raw.url})}});
-    const by={};r.forEach(e=>{const k=e.client||'Senza commessa';by[k]=(by[k]||0)+(+e.hours||0)});
+    const by={};r.forEach(e=>{const k=lbl(e);by[k]=(by[k]||0)+(+e.hours||0)});
     let y=doc.lastAutoTable.finalY+8;if(y>240){doc.addPage();y=20}
     doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...INK);doc.text('Riepilogo per commessa',M,y);
     doc.autoTable({startY:y+3,head:[['Commessa','Ore']],body:Object.entries(by).sort((p,q)=>q[1]-p[1]).map(([k,v])=>[k,fmtH(v)]).concat([[{content:'TOTALE',styles:{fontStyle:'bold'}},{content:fmtH(T),styles:{fontStyle:'bold'}}]]),
@@ -445,9 +453,10 @@ async function makePdf(a,b,groups,fname){
   if(multi&&groups.length>1){
     doc.addPage();const all=groups.flatMap(g=>g.r),T=sumH(all);
     head('Riepilogo per persona',fmtH(T)+' h',[per],groups.length+' persone');
-    doc.autoTable({startY:38,head:[['Persona','Giorni','Ore']],body:groups.map(g=>[g.n,String(new Set(g.r.map(e=>e.date)).size),fmtH(sumH(g.r))]).concat([[{content:'TOTALE',styles:{fontStyle:'bold'}},'',{content:fmtH(T),styles:{fontStyle:'bold'}}]]),
-      margin:{left:M,right:M},theme:'grid',styles:ST,headStyles:{fillColor:INK,textColor:255},columnStyles:{1:{halign:'right',cellWidth:20},2:{halign:'right',cellWidth:22}}});
-    const by={};all.forEach(e=>{const k=e.client||'Senza commessa';by[k]=(by[k]||0)+(+e.hours||0)});
+    const h0=v=>v?fmtH(v):'-',KA=kind(all);
+    doc.autoTable({startY:38,head:[['Persona','Giorni','Lavoro','Ferie','Permessi','Totale']],body:groups.map(g=>{const k=kind(g.r);return [g.n,String(new Set(g.r.map(e=>e.date)).size),h0(k.lav),h0(k.fer),h0(k.per),fmtH(sumH(g.r))]}).concat([[{content:'TOTALE',styles:{fontStyle:'bold'}},'',{content:h0(KA.lav),styles:{fontStyle:'bold'}},{content:h0(KA.fer),styles:{fontStyle:'bold'}},{content:h0(KA.per),styles:{fontStyle:'bold'}},{content:fmtH(T),styles:{fontStyle:'bold'}}]]),
+      margin:{left:M,right:M},theme:'grid',styles:ST,headStyles:{fillColor:INK,textColor:255},columnStyles:{1:{halign:'right',cellWidth:18},2:{halign:'right',cellWidth:22},3:{halign:'right',cellWidth:22},4:{halign:'right',cellWidth:22},5:{halign:'right',cellWidth:22}}});
+    const by={};all.forEach(e=>{const k=lbl(e);by[k]=(by[k]||0)+(+e.hours||0)});
     let y=doc.lastAutoTable.finalY+8;if(y>240){doc.addPage();y=20}
     doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...INK);doc.text('Ore per commessa (tutti)',M,y);
     doc.autoTable({startY:y+3,head:[['Commessa','Ore']],body:Object.entries(by).sort((p,q)=>q[1]-p[1]).map(([k,v])=>[k,fmtH(v)]),
@@ -640,12 +649,13 @@ function renderRep(){
   const T=sumH(adm),G=groupsOf(adm);
   $('aTot').innerHTML=esc(fmtH(T))+'<small>h</small>';
   $('aCnt').textContent=adm.length?adm.length+' attività · '+G.length+(G.length===1?' persona':' persone'):'Nessuna attività nel periodo';
-  $('aByP').innerHTML=G.length?'<tr><th>Persona</th><th class="n">Giorni</th><th class="n">Ore</th></tr>'+G.map(g=>`<tr><td>${esc(g.n)}</td><td class="n">${new Set(g.r.map(e=>e.date)).size}</td><td class="n">${esc(fmtH(sumH(g.r)))}</td></tr>`).join('')+`<tr><td><b>Totale</b></td><td></td><td class="n"><b>${esc(fmtH(T))}</b></td></tr>`:'';
-  const by={};adm.forEach(e=>{const k=e.client||'Senza commessa';by[k]=(by[k]||0)+(+e.hours||0)});
+  const KT=kind(adm),h0=v=>v?fmtH(v):'–';
+  $('aByP').innerHTML=G.length?'<tr><th>Persona</th><th class="n">Giorni</th><th class="n">Lavoro</th><th class="n">Ferie</th><th class="n">Permessi</th><th class="n">Totale</th></tr>'+G.map(g=>{const k=kind(g.r);return `<tr><td>${esc(g.n)}</td><td class="n">${new Set(g.r.map(e=>e.date)).size}</td><td class="n">${esc(h0(k.lav))}</td><td class="n">${esc(h0(k.fer))}</td><td class="n">${esc(h0(k.per))}</td><td class="n">${esc(fmtH(sumH(g.r)))}</td></tr>`}).join('')+`<tr><td><b>Totale</b></td><td></td><td class="n"><b>${esc(h0(KT.lav))}</b></td><td class="n"><b>${esc(h0(KT.fer))}</b></td><td class="n"><b>${esc(h0(KT.per))}</b></td><td class="n"><b>${esc(fmtH(T))}</b></td></tr>`:'';
+  const by={};adm.forEach(e=>{const k=lbl(e);by[k]=(by[k]||0)+(+e.hours||0)});
   $('aByC').innerHTML=adm.length?'<tr><th>Commessa</th><th class="n">Ore</th></tr>'+Object.entries(by).sort((x,y)=>y[1]-x[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${esc(fmtH(v))}</td></tr>`).join(''):'';
   $('aDet').innerHTML=G.map(g=>{const ds=[...new Set(g.r.map(e=>e.date))].sort();
     return `<details class="pp"><summary><span>${esc(g.n)}</span><span>${esc(fmtH(sumH(g.r)))} h</span></summary><div class="dd">`+ds.map(d=>{const de=g.r.filter(e=>e.date===d).sort((x,y)=>(x.start||'99').localeCompare(y.start||'99'));
-      return `<b>${esc(GG[parse(d).getDay()]+' '+itD(d))} · ${esc(fmtH(sumH(de)))} h</b>`+de.map(e=>`<div>${e.start?esc(e.start+'-'+e.end)+' · ':''}${esc(e.client||'Senza commessa')} · ${esc(e.cat)} · <strong>${esc(fmtH(e.hours))} h</strong><br><span>${esc(e.desc)}</span>${e.lat!=null?` · <a class="pos" href="${esc(mapUrl(e))}" target="_blank" rel="noopener">mappa</a>`:''}</div>`).join('')}).join('')+'</div></details>'}).join('')||'<div class="empty">Nessuna attività.</div>'}
+      return `<b>${esc(GG[parse(d).getDay()]+' '+itD(d))} · ${esc(fmtH(sumH(de)))} h</b>`+de.map(e=>`<div>${e.start?esc(e.start+'-'+e.end)+' · ':''}${esc(lbl(e))}${lbl(e)!==e.cat?' · '+esc(e.cat):''} · <strong>${esc(fmtH(e.hours))} h</strong><br><span>${esc(e.desc)}</span>${e.lat!=null?` · <a class="pos" href="${esc(mapUrl(e))}" target="_blank" rel="noopener">mappa</a>`:''}</div>`).join('')}).join('')+'</div></details>'}).join('')||'<div class="empty">Nessuna attività.</div>'}
 $('aPdf').onclick=()=>{const a=$('a1').value,b=$('a2').value,G=groupsOf(adm);pdfFlow(a,b,$('aPdf'),G,'rapportini_'+(G.length===1?slug(G[0].n)+'_':'tutti_')+a+'_'+b+'.pdf')};
 $('aCsv').onclick=()=>{if(!adm.length){dlg('Niente da esportare','<p>Non ci sono attività nel periodo scelto.</p>',[['OK']]);return}
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
