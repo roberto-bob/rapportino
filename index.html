@@ -249,6 +249,15 @@ const mins=t=>{if(!t)return null;const[a,b]=t.split(':').map(Number);return a*60
 const GG=['Dom','Lun','Mar','Mer','Gio','Ven','Sab'];
 const ABS=['Ferie','Permesso'];const isAbs=e=>ABS.includes(e.cat);
 const lbl=e=>e.client||(isAbs(e)?e.cat:'Senza commessa');
+// Straordinari: dal lunedì al venerdì le ore di lavoro oltre le 8; sabato, domenica e festivi tutte
+const SOGLIA=8;
+function pasqua(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);return new Date(y,Math.floor((h+l-7*m+114)/31)-1,((h+l-7*m+114)%31)+1)}
+const FISSE=['01-01','01-06','04-25','05-01','06-02','08-15','11-01','12-08','12-25','12-26'];
+function isHol(d){if(FISSE.includes(d.slice(5)))return true;const p=pasqua(+d.slice(0,4));p.setDate(p.getDate()+1);return iso(p)===d}
+const isFest=d=>{const g=parse(d).getDay();return g===0||g===6||isHol(d)};
+const lavH=list=>list.reduce((t,e)=>t+(isAbs(e)?0:(+e.hours||0)),0);
+const strDay=(d,list)=>{const w=lavH(list);return isFest(d)?w:Math.max(0,w-SOGLIA)};
+const strOf=list=>{const g={};list.forEach(e=>{(g[e.date]=g[e.date]||[]).push(e)});return Object.entries(g).reduce((t,[d,l])=>t+strDay(d,l),0)};
 const kind=list=>{const o={lav:0,fer:0,per:0};list.forEach(e=>{const h=+e.hours||0;if(e.cat==='Ferie')o.fer+=h;else if(e.cat==='Permesso')o.per+=h;else o.lav+=h});return o};
 const LK='rapportino-ore-v1';
 
@@ -290,7 +299,7 @@ function render(){
   $('dayLbl').textContent=d.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
   const de=dayEntries(day),t=sumH(de);
   $('tot').innerHTML=esc(fmtH(t))+'<small>h</small>';
-  const kd=kind(de);$('cnt').textContent=de.length?(de.length+' attività'+(kd.fer?' · ferie '+fmtH(kd.fer)+' h':'')+(kd.per?' · permesso '+fmtH(kd.per)+' h':'')+(t>8?' · '+fmtH(t-8)+' h oltre le 8':'')):'Nessuna attività registrata';
+  const kd=kind(de);$('cnt').textContent=de.length?(de.length+' attività'+(kd.fer?' · ferie '+fmtH(kd.fer)+' h':'')+(kd.per?' · permesso '+fmtH(kd.per)+' h':'')+(strDay(day,de)?' · straordinario '+fmtH(strDay(day,de))+' h'+(isFest(day)?' ('+({6:'sabato',0:'domenica'}[parse(day).getDay()]||'festivo')+')':''):'')):'Nessuna attività registrata';
   const S=7*60,E=20*60;
   $('bar').innerHTML=de.filter(e=>e.start&&e.end).map(e=>{const a=Math.max(S,mins(e.start)),b=Math.min(E,mins(e.end));if(b<=a)return'';
     return `<div class="blk" style="left:${(a-S)/(E-S)*100}%;width:${(b-a)/(E-S)*100}%"></div>`}).join('');
@@ -304,7 +313,7 @@ function render(){
   const hs=days.map(x=>sumH(dayEntries(x)));const mx=Math.max(8,...hs);
   $('week').innerHTML=days.map((x,i)=>`<button class="wd${x===day?' on':''}" data-day="${x}" aria-label="${x}"><em>${hs[i]?esc(fmtH(hs[i])):''}</em><i style="height:${hs[i]/mx*100}%"></i><b>${GG[parse(x).getDay()]} ${parse(x).getDate()}</b></button>`).join('');
   const wk=entries.filter(e=>e.date>=days[0]&&e.date<=days[6]);const by={};wk.forEach(e=>{const k=lbl(e);by[k]=(by[k]||0)+(+e.hours||0)});
-  $('wtot').innerHTML=`<div><b>Totale settimana: ${esc(fmtH(sumH(wk)))} h</b></div>`+Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${esc(k)}: ${esc(fmtH(v))} h</div>`).join('');
+  $('wtot').innerHTML=`<div><b>Totale settimana: ${esc(fmtH(sumH(wk)))} h</b></div>`+(strOf(wk)?`<div><b>Straordinari: ${esc(fmtH(strOf(wk)))} h</b></div>`:'')+Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${esc(k)}: ${esc(fmtH(v))} h</div>`).join('');
   const cl=[...new Set(entries.map(e=>e.client).filter(Boolean))].sort();
   $('coList').innerHTML=cl.map(c=>`<option value="${esc(c)}">`).join('');
   xInfo();
@@ -429,12 +438,12 @@ async function makePdf(a,b,groups,fname){
     if(gi)doc.addPage();const p0=doc.getNumberOfPages();
     const r=g.r,n=g.n,T=sumH(r),geo=r.some(e=>e.lat!=null);
     const nd=new Set(r.map(e=>e.date)).size;
-    head('Rapportino ore',fmtH(T)+' h',['Nome: '+(n||'-'),per],r.length+' attività in '+nd+(nd===1?' giorno':' giorni'));
+    const SO=strOf(r);head('Rapportino ore',fmtH(T)+' h',['Nome: '+(n||'-'),per],r.length+' attività in '+nd+(nd===1?' giorno':' giorni')+(SO?' · straordinari '+fmtH(SO)+' h':''));
     const days=[...new Set(r.map(e=>e.date))].sort();const body=[];
     days.forEach(d=>{const de=r.filter(e=>e.date===d).sort((x,y)=>(x.start||'99').localeCompare(y.start||'99'));
       de.forEach((e,i)=>{const row=[i?'':GG[parse(d).getDay()]+' '+itD(d).slice(0,5),e.start?e.start+'-'+(e.end||''):'',lbl(e),e.cat,e.desc,fmtH(e.hours)];
         if(geo)row.push(e.lat!=null?{content:'mappa',url:mapUrl(e)}:'');body.push(row)});
-      const sub=[{content:'Totale '+GG[parse(d).getDay()]+' '+itD(d).slice(0,5),colSpan:5,styles:{halign:'right',fontStyle:'bold',fillColor:GRY}},{content:fmtH(sumH(de)),styles:{fontStyle:'bold',fillColor:GRY}}];
+      const sd=strDay(d,de);const sub=[{content:'Totale '+GG[parse(d).getDay()]+' '+itD(d).slice(0,5)+(sd?' (straordinario '+fmtH(sd)+')':''),colSpan:5,styles:{halign:'right',fontStyle:'bold',fillColor:GRY}},{content:fmtH(sumH(de)),styles:{fontStyle:'bold',fillColor:GRY}}];
       if(geo)sub.push({content:'',styles:{fillColor:GRY}});body.push(sub)});
     const hd=['Data','Orario','Commessa','Tipo','Attività svolta','Ore'];if(geo)hd.push('Pos.');
     const cs={0:{cellWidth:20},1:{cellWidth:22},2:{cellWidth:32},3:{cellWidth:24},5:{cellWidth:13,halign:'right'}};if(geo)cs[6]={cellWidth:14,textColor:[47,93,124]};
@@ -454,8 +463,8 @@ async function makePdf(a,b,groups,fname){
     doc.addPage();const all=groups.flatMap(g=>g.r),T=sumH(all);
     head('Riepilogo per persona',fmtH(T)+' h',[per],groups.length+' persone');
     const h0=v=>v?fmtH(v):'-',KA=kind(all);
-    doc.autoTable({startY:38,head:[['Persona','Giorni','Lavoro','Ferie','Permessi','Totale']],body:groups.map(g=>{const k=kind(g.r);return [g.n,String(new Set(g.r.map(e=>e.date)).size),h0(k.lav),h0(k.fer),h0(k.per),fmtH(sumH(g.r))]}).concat([[{content:'TOTALE',styles:{fontStyle:'bold'}},'',{content:h0(KA.lav),styles:{fontStyle:'bold'}},{content:h0(KA.fer),styles:{fontStyle:'bold'}},{content:h0(KA.per),styles:{fontStyle:'bold'}},{content:fmtH(T),styles:{fontStyle:'bold'}}]]),
-      margin:{left:M,right:M},theme:'grid',styles:ST,headStyles:{fillColor:INK,textColor:255},columnStyles:{1:{halign:'right',cellWidth:18},2:{halign:'right',cellWidth:22},3:{halign:'right',cellWidth:22},4:{halign:'right',cellWidth:22},5:{halign:'right',cellWidth:22}}});
+    doc.autoTable({startY:38,head:[['Persona','Giorni','Lavoro','di cui straord.','Ferie','Permessi','Totale']],body:groups.map(g=>{const k=kind(g.r);return [g.n,String(new Set(g.r.map(e=>e.date)).size),h0(k.lav),h0(strOf(g.r)),h0(k.fer),h0(k.per),fmtH(sumH(g.r))]}).concat([[{content:'TOTALE',styles:{fontStyle:'bold'}},'',{content:h0(KA.lav),styles:{fontStyle:'bold'}},{content:h0(groups.reduce((t,g)=>t+strOf(g.r),0)),styles:{fontStyle:'bold'}},{content:h0(KA.fer),styles:{fontStyle:'bold'}},{content:h0(KA.per),styles:{fontStyle:'bold'}},{content:fmtH(T),styles:{fontStyle:'bold'}}]]),
+      margin:{left:M,right:M},theme:'grid',styles:ST,headStyles:{fillColor:INK,textColor:255},columnStyles:{1:{halign:'right',cellWidth:16},2:{halign:'right',cellWidth:20},3:{halign:'right',cellWidth:24},4:{halign:'right',cellWidth:20},5:{halign:'right',cellWidth:20},6:{halign:'right',cellWidth:20}}});
     const by={};all.forEach(e=>{const k=lbl(e);by[k]=(by[k]||0)+(+e.hours||0)});
     let y=doc.lastAutoTable.finalY+8;if(y>240){doc.addPage();y=20}
     doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(...INK);doc.text('Ore per commessa (tutti)',M,y);
@@ -650,7 +659,7 @@ function renderRep(){
   $('aTot').innerHTML=esc(fmtH(T))+'<small>h</small>';
   $('aCnt').textContent=adm.length?adm.length+' attività · '+G.length+(G.length===1?' persona':' persone'):'Nessuna attività nel periodo';
   const KT=kind(adm),h0=v=>v?fmtH(v):'–';
-  $('aByP').innerHTML=G.length?'<tr><th>Persona</th><th class="n">Giorni</th><th class="n">Lavoro</th><th class="n">Ferie</th><th class="n">Permessi</th><th class="n">Totale</th></tr>'+G.map(g=>{const k=kind(g.r);return `<tr><td>${esc(g.n)}</td><td class="n">${new Set(g.r.map(e=>e.date)).size}</td><td class="n">${esc(h0(k.lav))}</td><td class="n">${esc(h0(k.fer))}</td><td class="n">${esc(h0(k.per))}</td><td class="n">${esc(fmtH(sumH(g.r)))}</td></tr>`}).join('')+`<tr><td><b>Totale</b></td><td></td><td class="n"><b>${esc(h0(KT.lav))}</b></td><td class="n"><b>${esc(h0(KT.fer))}</b></td><td class="n"><b>${esc(h0(KT.per))}</b></td><td class="n"><b>${esc(fmtH(T))}</b></td></tr>`:'';
+  $('aByP').innerHTML=G.length?'<tr><th>Persona</th><th class="n">Giorni</th><th class="n">Lavoro</th><th class="n">di cui straord.</th><th class="n">Ferie</th><th class="n">Permessi</th><th class="n">Totale</th></tr>'+G.map(g=>{const k=kind(g.r);return `<tr><td>${esc(g.n)}</td><td class="n">${new Set(g.r.map(e=>e.date)).size}</td><td class="n">${esc(h0(k.lav))}</td><td class="n">${esc(h0(strOf(g.r)))}</td><td class="n">${esc(h0(k.fer))}</td><td class="n">${esc(h0(k.per))}</td><td class="n">${esc(fmtH(sumH(g.r)))}</td></tr>`}).join('')+`<tr><td><b>Totale</b></td><td></td><td class="n"><b>${esc(h0(KT.lav))}</b></td><td class="n"><b>${esc(h0(G.reduce((t,g)=>t+strOf(g.r),0)))}</b></td><td class="n"><b>${esc(h0(KT.fer))}</b></td><td class="n"><b>${esc(h0(KT.per))}</b></td><td class="n"><b>${esc(fmtH(T))}</b></td></tr>`:'';
   const by={};adm.forEach(e=>{const k=lbl(e);by[k]=(by[k]||0)+(+e.hours||0)});
   $('aByC').innerHTML=adm.length?'<tr><th>Commessa</th><th class="n">Ore</th></tr>'+Object.entries(by).sort((x,y)=>y[1]-x[1]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${esc(fmtH(v))}</td></tr>`).join(''):'';
   $('aDet').innerHTML=G.map(g=>{const ds=[...new Set(g.r.map(e=>e.date))].sort();
