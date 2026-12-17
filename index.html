@@ -95,6 +95,12 @@ details.pp{border-top:1px solid var(--line);padding:8px 0}
 details.pp summary{cursor:pointer;min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600}
 .dd{margin:6px 0 10px;font-size:15px}.dd b{display:block;margin-top:8px}
 .dd div{padding:2px 0 2px 10px;color:var(--ink)}.dd div span{color:var(--mut)}
+.mgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
+.mgrid div{background:var(--bg);border-radius:8px;padding:8px 10px}
+.mgrid b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:24px;line-height:1.1;white-space:nowrap}
+.mgrid span{font-size:13px;color:var(--mut)}
+.mgrid .o b{color:var(--acc)}
+@media(max-width:600px){.mgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;color:var(--ink);font-size:16px;cursor:pointer}
 .chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc);flex:none}
 .pos{font-size:14px;color:var(--acc2);margin-top:2px;display:inline-block}
@@ -182,6 +188,14 @@ pre{white-space:pre-wrap;background:var(--bg);padding:10px;border-radius:8px;fon
     <h2>Settimana</h2>
     <div class="week" id="week"></div>
     <div class="tot" id="wtot"></div>
+  </section>
+
+  <section class="card" id="mCard">
+    <div class="top"><h2 id="mTit" style="margin:0">Mese</h2>
+      <div class="daynav"><button class="ghost" id="mPrev" aria-label="Mese precedente">‹</button><button class="ghost" id="mNext" aria-label="Mese successivo">›</button></div></div>
+    <div class="sum" style="margin-top:6px"><div class="big" id="mTot">0:00<small>h</small></div><div class="sub" id="mSub"></div></div>
+    <div class="mgrid" id="mGrid"></div>
+    <div class="tot" id="mBy"></div>
   </section>
 
   <section class="card">
@@ -314,6 +328,17 @@ function render(){
   $('week').innerHTML=days.map((x,i)=>`<button class="wd${x===day?' on':''}" data-day="${x}" aria-label="${x}"><em>${hs[i]?esc(fmtH(hs[i])):''}</em><i style="height:${hs[i]/mx*100}%"></i><b>${GG[parse(x).getDay()]} ${parse(x).getDate()}</b></button>`).join('');
   const wk=entries.filter(e=>e.date>=days[0]&&e.date<=days[6]);const by={};wk.forEach(e=>{const k=lbl(e);by[k]=(by[k]||0)+(+e.hours||0)});
   $('wtot').innerHTML=`<div><b>Totale settimana: ${esc(fmtH(sumH(wk)))} h</b></div>`+(strOf(wk)?`<div><b>Straordinari: ${esc(fmtH(strOf(wk)))} h</b></div>`:'')+Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${esc(k)}: ${esc(fmtH(v))} h</div>`).join('');
+  // riepilogo del mese del giorno scelto
+  const mk=day.slice(0,7),me_=entries.filter(e=>e.date.slice(0,7)===mk),MK=kind(me_),MS=strOf(me_);
+  const mName=parse(mk+'-01').toLocaleDateString('it-IT',{month:'long',year:'numeric'});
+  $('mTit').textContent='Mese di '+mName;
+  $('mTot').innerHTML=esc(fmtH(sumH(me_)))+'<small>h</small>';
+  const gl=new Set(me_.filter(e=>!isAbs(e)).map(e=>e.date)).size;
+  $('mSub').textContent=me_.length?gl+(gl===1?' giorno lavorato':' giorni lavorati'):'Nessuna attività in questo mese';
+  const tile=(v,l,c)=>`<div${c?' class="'+c+'"':''}><b>${esc(v?fmtH(v):'–')}</b><span>${l}</span></div>`;
+  $('mGrid').innerHTML=tile(MK.lav,'Lavoro')+tile(MS,'di cui straordinari','o')+tile(MK.fer,'Ferie')+tile(MK.per,'Permessi');
+  const mby={};me_.filter(e=>!isAbs(e)).forEach(e=>{const k=lbl(e);mby[k]=(mby[k]||0)+(+e.hours||0)});
+  $('mBy').innerHTML=Object.entries(mby).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div>${esc(k)}: ${esc(fmtH(v))} h</div>`).join('');
   const cl=[...new Set(entries.map(e=>e.client).filter(Boolean))].sort();
   $('coList').innerHTML=cl.map(c=>`<option value="${esc(c)}">`).join('');
   xInfo();
@@ -359,6 +384,8 @@ $('list').addEventListener('click',e=>{
 $('week').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b){day=b.dataset.day;resetForm();render()}});
 $('prev').onclick=()=>{day=addD(day,-1);resetForm();render()};
 $('next').onclick=()=>{day=addD(day,1);resetForm();render()};
+const mMove=n=>{const d=parse(day.slice(0,7)+'-01');d.setMonth(d.getMonth()+n);day=iso(d);resetForm();render()};
+$('mPrev').onclick=()=>mMove(-1);$('mNext').onclick=()=>mMove(1);
 $('today').onclick=()=>{day=iso(new Date());resetForm();render()};
 $('day').onchange=()=>{if($('day').value){day=$('day').value;resetForm();render()}};
 
